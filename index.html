@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第2节 · AI 老板提效地图 + 高质量对话</title>
+<style>
+  :root{
+    /* === 主题 A · 军师·墨色（改 B/C 只动这一组变量）=== */
+    --bg:#171a26; --bg2:#1f2435; --panel:#262c42;
+    --ink:#f3efe6; --dim:#9aa0b4; --line:#39405a;
+    --gold:#cf9f43; --gold2:#e6bd5c;  /* 陪我想·暖金 */
+    --cyan:#6fa6ac;                                  /* 替我干·冷青 */
+    --red:#cc5a42;                                   /* 反面/警示 */
+    --green:#6f9c6a;                                 /* 放心交 */
+    --radius:18px;
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:#0d0f17;font-family:var(--font);overflow:hidden}
+  #scaler{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{width:1280px;height:720px;position:relative;background:var(--bg);color:var(--ink);
+    overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+
+  .slide{position:absolute;inset:0;padding:64px 80px;display:none;flex-direction:column;
+    opacity:0;transition:opacity .35s ease}
+  .slide.on{display:flex;opacity:1}
+  .slide.center{align-items:center;justify-content:center;text-align:center}
+
+  /* HUD */
+  #bar{position:absolute;top:0;left:0;height:4px;background:linear-gradient(90deg,var(--gold),var(--gold2));z-index:30;transition:width .3s}
+  #pg{position:absolute;right:22px;bottom:16px;font-size:16px;color:var(--dim);z-index:30;letter-spacing:.5px}
+  #seg{position:absolute;left:26px;bottom:15px;font-size:15px;color:var(--dim);z-index:30;letter-spacing:1px}
+  .kbd-hint{position:absolute;right:22px;top:16px;font-size:13px;color:#5a6178;z-index:30}
+
+  /* 通用排版 */
+  h1{font-size:72px;line-height:1.1;font-weight:800;letter-spacing:1px}
+  h2{font-size:46px;line-height:1.18;font-weight:800;margin-bottom:28px}
+  h2 .em{color:var(--gold2)}
+  .lead{font-size:30px;line-height:1.5;color:var(--ink);font-weight:400}
+  .dim{color:var(--dim)}
+  .small{font-size:20px}
+  .kicker{font-size:22px;color:var(--gold2);letter-spacing:3px;font-weight:700;margin-bottom:18px}
+  .foot{position:absolute;left:80px;right:80px;bottom:54px;font-size:18px;color:var(--dim)}
+
+  /* 封面 */
+  .cover h1{font-size:84px}
+  .cover .sub{font-size:30px;color:var(--dim);margin-top:22px;letter-spacing:1px}
+  .cover .persona{margin-top:60px;font-size:24px;color:var(--gold2);border-left:4px solid var(--gold);padding-left:20px;text-align:left;max-width:760px}
+
+  /* 分隔页 */
+  .divider{background:linear-gradient(135deg,#20283f,#171a26)}
+  .divider .num{font-size:150px;font-weight:800;color:var(--panel);line-height:1;position:absolute;right:70px;top:48px}
+  .divider h1{font-size:64px;max-width:900px}
+  .divider .kicker{font-size:24px}
+
+  /* 双栏 */
+  .cols{display:flex;gap:34px;width:100%;flex:1}
+  .card{background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);padding:34px 36px;flex:1;display:flex;flex-direction:column}
+  .card .tag{font-size:20px;font-weight:700;letter-spacing:1px;margin-bottom:10px}
+  .card h3{font-size:38px;font-weight:800;margin-bottom:14px}
+  .card p{font-size:24px;line-height:1.5;color:#d9d6cc}
+  .card.gold{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+  .card.gold .tag,.card.gold h3{color:var(--gold2)}
+  .card.cyan .tag,.card.cyan h3{color:var(--cyan)}
+  .card.lead-card{flex:1.25}
+
+  /* 金句 */
+  .quote h1{font-size:60px;max-width:1000px;line-height:1.25}
+  .quote .mark{color:var(--gold2)}
+
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;font-size:24px}
+  th,td{text-align:left;padding:16px 18px;border-bottom:1px solid var(--line)}
+  th{color:var(--gold2);font-size:21px;letter-spacing:1px}
+  td .n{display:inline-flex;width:38px;height:38px;border-radius:50%;background:var(--gold);color:#171a26;
+    align-items:center;justify-content:center;font-weight:800;margin-right:6px}
+  td.ex{color:var(--dim)}
+  .gate{display:inline-block;background:var(--gold);color:#171a26;font-weight:800;font-size:22px;padding:8px 20px;border-radius:30px;margin-bottom:20px}
+
+  /* 填空卡 */
+  .fill{background:#11141f;border:2px dashed var(--gold);border-radius:var(--radius);padding:34px 40px;font-size:28px;line-height:2;color:#e9e6dc;width:100%}
+  .fill .b{color:var(--gold2);font-weight:800}
+  .u{border-bottom:2px solid var(--dim);padding:0 38px;color:var(--gold2)}
+  .step-n{color:var(--gold2);font-weight:800;margin-right:10px}
+
+  /* 反面清单 */
+  .ban .card{border-color:var(--red);background:#241a1a}
+  .ban h3,.ban .tag{color:#e08b76}
+  .banlist li{font-size:28px;line-height:1.9;list-style:none;padding-left:44px;position:relative}
+  .banlist li:before{content:"⊘";position:absolute;left:0;color:var(--red);font-size:30px}
+
+  /* 真跑 / 截图占位 */
+  .bubble{background:#11141f;border:1px solid var(--line);border-radius:16px;padding:26px 30px;font-size:23px;line-height:1.6;color:#dcd9cf}
+  .stamp{display:inline-block;font-size:15px;color:var(--dim);border:1px solid var(--line);border-radius:20px;padding:4px 14px;margin-bottom:14px;letter-spacing:.5px}
+  .verdict{color:#e08b76;font-weight:700;font-size:24px;margin-top:14px}
+  .ph{border:2px dashed var(--cyan);border-radius:14px;background:rgba(111,166,172,.07);
+    padding:18px 22px;color:var(--cyan);font-size:18px;display:flex;align-items:center;gap:10px;margin-top:14px}
+  .ph b{color:var(--gold2)}
+
+  /* 分步 */
+  .steps{display:flex;gap:18px;width:100%;flex:1;align-items:stretch}
+  .stp{flex:1;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:22px 20px;position:relative}
+  .stp .k{width:40px;height:40px;border-radius:50%;background:var(--gold);color:#171a26;font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+  .stp p{font-size:22px;line-height:1.4}
+  .stp .shot{margin-top:14px;border:2px dashed var(--line);border-radius:10px;height:120px;display:flex;align-items:center;justify-content:center;color:#5a6178;font-size:15px;text-align:center;padding:8px}
+
+  /* 列表 */
+  .big-list li{font-size:30px;line-height:1.9;margin-left:34px}
+  .pillrow{display:flex;gap:14px;flex-wrap:wrap;margin-top:22px}
+  .pill{background:var(--panel);border:1px solid var(--line);border-radius:30px;padding:10px 22px;font-size:22px;color:#d9d6cc}
+
+  /* 计时器 */
+  .timer{position:absolute;right:70px;top:60px;background:#11141f;border:1px solid var(--gold);
+    border-radius:14px;padding:12px 22px;text-align:center;cursor:pointer;z-index:20}
+  .timer .t{font-size:40px;font-weight:800;color:var(--gold2);font-variant-numeric:tabular-nums}
+  .timer .l{font-size:14px;color:var(--dim)}
+  .slide:has(.timer) h2{max-width:calc(100% - 210px)}
+
+  /* 演示页 */
+  .demo-mark{font-size:130px}
+  .checkrow{display:flex;gap:30px;width:100%;margin-top:10px}
+  .checkrow .card{align-items:flex-start}
+  .ck{display:inline-flex;width:36px;height:36px;border:2px solid var(--green);border-radius:8px;margin-right:12px;vertical-align:middle}
+
+  /* 讲者备注 */
+  #notes{position:absolute;left:0;right:0;bottom:0;background:rgba(8,10,16,.96);border-top:2px solid var(--gold);
+    padding:20px 80px;font-size:21px;color:#e9e6dc;display:none;z-index:40;line-height:1.5}
+  #notes.on{display:block}
+  #notes b{color:var(--gold2)}
+  .tip{color:var(--gold2);font-size:18px}
+</style>
+</head>
+<body>
+<div id="scaler"><div id="stage">
+  <div id="bar"></div><div id="pg"></div><div id="seg"></div>
+  <div class="kbd-hint">← → 翻页 · S 备注 · F 全屏</div>
+
+  <!-- p1 封面 -->
+  <section class="slide center cover" data-seg="开场">
+    <h1>AI 老板提效地图<br><span style="color:var(--gold2)">+ 高质量对话</span></h1>
+    <div class="sub">生财有术 · 广州站 AI 夜校 · 第 2 节</div>
+  </section>
+
+  <!-- 工具箱（移到开场） -->
+  <section class="slide" data-seg="开场 · 工具">
+    <h2 style="margin-bottom:8px">📦 老板 AI 工具箱 <span class="dim" style="font-size:24px">（今天会用到 + 顺手装，基本都免费）</span></h2>
+    <div style="font-size:20px;color:var(--gold2);font-weight:700;margin:6px 0 8px">两个主力，先分清：聊天 vs 干活</div>
+    <div class="cols" style="flex:0 0 auto;gap:18px">
+      <div class="card gold" style="padding:18px 22px"><div class="tag">💬 ChatGPT 网页版 ｜ 聊天型</div><p style="font-size:21px">浏览器里问答、出文字——<b style="color:var(--gold2)">隔窗给你出主意的顾问</b></p></div>
+      <div class="card cyan" style="padding:18px 22px"><div class="tag">🛠️ Codex ｜ 干活型</div><p style="font-size:21px">装电脑上，直接动你的文件、跑多步活——<b style="color:var(--cyan)">进厨房帮你做菜的厨师</b></p></div>
+    </div>
+    <div style="font-size:20px;color:var(--gold2);font-weight:700;margin:16px 0 8px">再顺手装三个：AI 浏览器 / 语音输入 / 看外文</div>
+    <div class="cols" style="flex:0 0 auto;gap:14px">
+      <div class="card" style="padding:16px 18px"><div class="tag" style="color:var(--ink)">🌐 Tabbit / Dia · AI 浏览器</div><p style="font-size:19px">看资料随时划词就问<br><span class="dim">Tabbit 免魔法；Dia 需魔法</span></p></div>
+      <div class="card" style="padding:16px 18px"><div class="tag" style="color:var(--ink)">🎙️ Typeless · 语音</div><p style="font-size:19px">按住快捷键说话转文字<br><span class="dim">任意软件可用 · 付费</span></p></div>
+      <div class="card" style="padding:16px 18px"><div class="tag" style="color:var(--ink)">🌍 沉浸式翻译 · 看外文</div><p style="font-size:19px">网页 / PDF 双语对照<br><span class="dim">接 DeepSeek key 质量顶</span></p></div>
+    </div>
+  </section>
+
+  <!-- 工具·快捷键（page2 之后新插入） -->
+  <section class="slide" data-seg="开场 · 工具">
+    <h2 style="margin-bottom:14px">顺手记几个<span class="em">快捷键</span><span class="dim" style="font-size:24px"> —— 少找鼠标、手不离键盘</span></h2>
+    <table>
+      <tr><th style="width:260px">干啥</th><th>Mac</th><th>Windows</th></tr>
+      <tr><td>📸 截屏（选区）</td><td>⌘ + Shift + 4</td><td>Win + Shift + S</td></tr>
+      <tr><td>🔄 切换窗口 / 应用</td><td>⌘ + Tab</td><td>Alt + Tab</td></tr>
+      <tr><td>📋 复制 / 粘贴</td><td>⌘ + C ／ ⌘ + V</td><td>Ctrl + C ／ Ctrl + V</td></tr>
+      <tr><td>🔒 锁屏</td><td>Ctrl + ⌘ + Q</td><td>Win + L</td></tr>
+      <tr><td>🔍 叫出应用 / 搜索</td><td>⌘ + 空格</td><td>Win 键</td></tr>
+    </table>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">今天最常用这俩：<b>截屏</b>（待会儿截 Codex 成品图）＋ <b>切换窗口</b>（ChatGPT / Codex / 浏览器来回切）。</div>
+  </section>
+
+  <!-- 聊天 vs 干活（新） -->
+  <section class="slide" data-seg="开场 · 工具">
+    <h2>同样是 AI，<span class="em">"聊天"和"干活"是两回事</span></h2>
+    <div class="cols" style="margin-top:6px">
+      <div class="card gold"><div class="tag">💬 ChatGPT · 聊天型</div><h3 style="font-size:30px">隔着窗口跟你说话</h3><p>出主意、出文字。好东西它给你——但<b style="color:var(--gold2)">动手还得你自己来</b>：复制、粘贴、改文件…</p></div>
+      <div class="card cyan"><div class="tag">🛠️ Codex · 干活型</div><h3 style="font-size:30px">直接上手替你干</h3><p>装在你电脑上，能<b style="color:var(--cyan)">直接动你的文件、连着干好几步</b>——你说要啥，它把活做完。</p></div>
+    </div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">出主意找 ChatGPT；真要它替你<b>把活干完</b>，得用 Codex。</div>
+  </section>
+
+  <!-- Codex 能干啥（新） -->
+  <section class="slide" data-seg="开场 · 工具">
+    <h2>那 Codex 到底<span style="color:var(--cyan)">能替你干多少活？</span></h2>
+    <div class="fill" style="border-color:var(--cyan);font-size:23px;line-height:1.7">
+      <div><span class="step-n" style="color:var(--cyan)">①</span> 理论上，你<b class="b">电脑上能干的活，它几乎都能干</b>。</div>
+      <div style="margin-top:10px"><span class="step-n" style="color:var(--cyan)">②</span> 现实里，<b class="b">八九成</b>的电脑活都能或多或少交给它。少数干不了的：有些网站专门防机器人（怕被刷）、或要你<b>本人刷脸验证</b>的地方。</div>
+      <div style="margin-top:10px"><span class="step-n" style="color:var(--cyan)">③</span> 而且干得还<b class="b">不错</b>——前提是你<b style="color:var(--gold2)">会用它的技巧</b>（这正是今天要练的）。</div>
+    </div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">所以"替我干"这半场，咱们用 Codex。</div>
+  </section>
+
+  <!-- p3 重定义提效 -->
+  <section class="slide" data-seg="开场">
+    <h2>提效 ＝ <span style="color:var(--gold2)">想得对</span> ＋ <span style="color:var(--gold2)">干得快</span></h2>
+    <div class="cols" style="flex:0 0 auto;margin-top:18px">
+      <div class="card gold"><div class="tag">先 · 想得对（高质量地想）</div><h3 style="font-size:32px">想明白，再开口</h3><p>① 把需求<b style="color:var(--gold2)">想明白、讲清楚</b><br>② 给它<b style="color:var(--gold2)">设好边界</b></p></div>
+      <div style="display:flex;align-items:center;justify-content:center;font-size:46px;color:var(--gold2);flex:0 0 56px">→</div>
+      <div class="card gold"><div class="tag">后 · 干得快</div><h3 style="font-size:32px">才交得出活</h3><p>需求想清了、边界划好了，AI 才干得<b style="color:var(--gold2)">又快又对</b>。</p></div>
+    </div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">两个一样重要——但先想对，才能干快。</div>
+  </section>
+
+
+  <!-- 分隔1 → 两种用法（合并原主图+金句核心；原两页已删） -->
+  <section class="slide center divider" data-seg="① 两种用法">
+    <div class="num">01</div><div class="kicker">第一件事 · AI 的两种用法</div>
+    <h1><span style="color:var(--gold2)">陪我想</span> ／ <span style="color:var(--cyan)">替我干</span></h1>
+    <div style="font-size:26px;line-height:1.8;color:#d9d6cc;margin-top:26px;max-width:880px">
+      <b style="color:var(--gold2)">陪我想 · 参谋</b>：拿不准的事，它摆利弊、<b>你拍板</b>——最安全。<br>
+      <b style="color:var(--cyan)">替我干 · 助理</b>：有答案的活，它出成品、<b>你验收</b>。
+    </div>
+  </section>
+
+  <!-- p8 四条标准 -->
+  <section class="slide" data-seg="① 两种用法">
+    <span class="gate">要"替你干" · 4 条都过才交</span>
+    <table>
+      <tr><th style="width:60px"></th><th style="width:200px">标准</th><th>一句话</th><th>例子（各不相同）</th></tr>
+      <tr><td><span class="n">1</span></td><td><b>重复性高</b></td><td>一遍遍重复，每次差不多</td><td class="ex">每天回同类客户咨询</td></tr>
+      <tr><td><span class="n">2</span></td><td><b>有 SOP</b></td><td>有明确做法、对错有标准</td><td class="ex">按固定模板出报价单 / 报税</td></tr>
+      <tr><td><span class="n">3</span></td><td><b>可验证</b></td><td>你一眼看得出对不对</td><td class="ex">算错的数、写错的名字你能抓到</td></tr>
+      <tr><td><span class="n">4</span></td><td><b>风险可控</b></td><td>搞砸能回滚、代价担得起</td><td class="ex">发出去前你先过一遍的初稿</td></tr>
+    </table>
+  </section>
+
+  <!-- p9 最适合AI的活 -->
+  <section class="slide" data-seg="① 两种用法">
+    <h2>最适合 AI 的活：<span class="em">又重复、又有套路</span></h2>
+    <div class="cols" style="flex:0 0 auto;margin-top:16px">
+      <div class="card" style="opacity:.68"><div class="tag dim">只重复、没套路</div><p style="font-size:22px">天天回客户微信，但<b>每条看人下菜碟</b><br>→ AI 拿不准、得你盯</p></div>
+      <div class="card" style="opacity:.68"><div class="tag dim">只套路、不重复</div><p style="font-size:22px">年终奖算法固定，但<b>一年才一次</b><br>→ 难得派上用场</p></div>
+      <div class="card gold"><div class="tag">两个都占 ✅</div><p style="font-size:22px">每天订单 → 发货单，<b style="color:var(--gold2)">天天有 ＋ 步骤固定</b><br>→ AI 接得最稳</p></div>
+    </div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">光占一个不够——两个都占，才是 AI 的"甜区"，闭眼交。</div>
+  </section>
+
+  <!-- p10 反面清单 -->
+  <section class="slide ban" data-seg="① 两种用法">
+    <h2 style="color:#e08b76">这三类，<span style="color:#e08b76">别让 AI 拍板</span></h2>
+    <ul class="banlist" style="margin-top:10px">
+      <li>一锤定音的大决策（签不签这单、要不要扩张）</li>
+      <li>要签字、要担责的事</li>
+      <li>强人情往来（重要客户的关系维护）</li>
+    </ul>
+    <div class="foot" style="color:#e08b76">底线：AI 永远是参谋，这三类最多陪你想，绝不替你拍板。</div>
+  </section>
+
+  <!-- p11 小结 -->
+  <section class="slide center" data-seg="① 两种用法">
+    <div class="kicker">记牢这张图</div>
+    <div class="cols" style="max-width:1000px;margin-top:10px">
+      <div class="card gold"><h3>陪我想</h3><p>→ 你拍板<br><span class="small dim">参考即用，最安全</span></p></div>
+      <div class="card cyan"><h3>替我干</h3><p>→ 你验收<br><span class="small dim">过 4 条才交</span></p></div>
+    </div>
+    <div class="foot" style="text-align:center">这是你今天的第一张"地图"。下面，把你自己的活套进去。</div>
+  </section>
+
+  <!-- p12 分隔2 -->
+  <section class="slide center divider" data-seg="② 挖你的活">
+    <div class="num">02</div><div class="kicker">轮到你</div>
+    <h1>把你<span style="color:var(--gold2)">自己的活</span>，摆上来</h1>
+  </section>
+
+  <!-- p14 挖纠结决定 -->
+  <section class="slide" data-seg="② 挖你的活">
+    <h2>再想 1 件：你最近<span class="em">反复纠结</span>的一个决定</h2>
+    <div class="fill" style="text-align:center;font-size:32px">我最近在纠结：<span class="u">　　　　　　　　　　</span></div>
+    <div class="pillrow"><span class="pill">要不要接这单</span><span class="pill">定价定多少</span><span class="pill">两个方案选哪个</span><span class="pill">一封难写的消息</span><span class="pill">要不要在某渠道加大投入</span></div>
+    <div class="foot">记下来，等下我们用它，<b style="color:var(--gold2)">真跑一条</b>。</div>
+  </section>
+
+  <!-- 分隔3 → 怎么问（原"对比"两页已删，一句话带过直接进五要素） -->
+  <section class="slide center divider" data-seg="③ 怎么问">
+    <div class="num">03</div><div class="kicker">同一件事</div>
+    <h1>问得好不好，<span style="color:var(--gold2)">天差地别</span></h1>
+    <div class="foot" style="text-align:center">随口一问，AI 给你一堆套话；多说几句，它就给你能用的。<b style="color:var(--gold2)">好问题长啥样？下一页。</b></div>
+  </section>
+
+  <!-- ② 五要素 · 讲原理（原"对比"两页已删，开头改为不依赖对比） -->
+  <section class="slide" data-seg="③ 怎么问">
+    <h2>一句"好问题"，身上有<span class="em">这 5 样</span></h2>
+    <div class="steps">
+      <div class="stp"><div class="k">1</div><p><b>背景</b><br>我是谁、啥生意</p></div>
+      <div class="stp"><div class="k">2</div><p><b>目标</b><br>要它产出啥</p></div>
+      <div class="stp"><div class="k">3</div><p><b>材料</b><br>给它素材/例子</p></div>
+      <div class="stp"><div class="k">4</div><p><b>格式</b><br>要什么样子</p></div>
+      <div class="stp"><div class="k">5</div><p><b>追问</b><br>不满意就改</p></div>
+    </div>
+    <div class="foot">就像给新来的助理交代活——这 5 样说全，他才干得对。<b style="color:var(--gold2)">认得出这 5 样，你就验得了 AI 干得好不好。</b></div>
+  </section>
+
+  <!-- p20 三步填空卡 -->
+  <section class="slide" data-seg="③ 怎么问">
+    <h2>陪我想 · <span style="color:var(--gold2)">三步（这套，你要亲手填）</span></h2>
+    <div class="fill">
+      <div><span class="step-n">①摊牌</span>我在纠结<span class="u">　　</span>，目前倾向<span class="u">　　</span>（连为什么也说）</div>
+      <div><span class="step-n">②给背景</span>我是谁、啥生意、这事的来龙去脉<span class="u">　　</span></div>
+      <div><span class="step-n">③唱反调</span>请你别顺着我——给我反方理由、漏掉的选项、最大的盲点和风险</div>
+    </div>
+    <div class="foot">AI 默认是个奉承机器，你不喊它唱反调，它只会夸你。</div>
+  </section>
+
+  <!-- p21 动手陪我想 -->
+  <section class="slide center" data-seg="③ 怎么问">
+    <div class="kicker">硬动手 ①</div>
+    <h1 style="font-size:58px">现在，<span style="color:var(--gold2)">真跑一条陪我想</span></h1>
+    <div class="lead" style="margin-top:24px;max-width:920px">拿出你刚想好的那个纠结决定，照三步填空卡填 → 发给 AI → 看它怎么唱反调。<br><b style="color:var(--gold2)">同桌互看一条。</b></div>
+    <div class="foot" style="text-align:center">没带电脑→手机也能跑　|　想不出→从"要不要加大投入某渠道"起步</div>
+    <div class="timer" data-min="8"><div class="t">08:00</div><div class="l">点我开始</div></div>
+  </section>
+
+  <!-- ④ 分隔·替我干 + 封装 -->
+  <section class="slide center divider" data-seg="④ 封装">
+    <div class="num">04</div><div class="kicker">替我干 · 不用你自己写</div>
+    <h1 style="font-size:48px;max-width:1040px">那 5 样，<span style="color:var(--cyan)">交给 Codex 替你问全</span>——<br>还帮你<span style="color:var(--gold2)">存下来，下次一键再用</span></h1>
+  </section>
+
+  <!-- ④A 替我干·真跑样品（示例：发票/收据→报销 Excel·课前回填截图） -->
+  <section class="slide" data-seg="④ 封装">
+    <h2>先看 Codex <span style="color:var(--cyan)">替你干出来，长这样</span></h2>
+    <div class="dim" style="font-size:22px;margin:6px 0 16px">例：把一沓发票 / 收据，整理成一张能对账的报销 Excel（报销、记账、对账都用得上）。</div>
+    <div class="cols" style="flex:0 0 auto;gap:18px">
+      <div class="card cyan" style="padding:16px 22px"><div class="tag">📋 你要的活</div><p style="font-size:21px">把这堆发票照片 / PDF，按固定字段（日期、商家、金额、类别）整理成一张 Excel。</p></div>
+      <div class="card" style="padding:16px 22px"><div class="tag" style="color:var(--ink)">📥 你给的料</div><p style="font-size:21px">一沓发票照片 / PDF ＋ 你要的表头字段（Excel 模板）。</p></div>
+    </div>
+    <div class="cols" style="flex:0 0 auto;gap:18px;margin-top:14px">
+      <div class="card cyan" style="padding:16px 22px"><div class="tag">📤 Codex 交出来</div><p style="font-size:21px">一张报销明细 Excel，帮你标出<b style="color:var(--cyan)">重复、金额对不上、缺发票</b>，附"<b style="color:var(--cyan)">待你核对</b>"清单。</p></div>
+      <div class="card" style="padding:16px 22px;border-color:var(--green)"><div class="tag" style="color:var(--green)">🛡️ 它替你守的边界</div><p style="font-size:21px">数字<b style="color:var(--green)">照原件来、不替你改</b>；最后金额你抽查、原件留底。</p></div>
+    </div>
+    <div class="ph" style="margin-top:14px">📷 课前用 Codex 真跑这条，截"成品 Excel"图回填（<b>全真原则</b>）</div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">关键不是"录得快"，是每一笔都<b>对得上原件、你抽查得了</b>。</div>
+  </section>
+
+  <!-- ④B 替我干·操作边界（安全边界，配前面反面清单） -->
+  <section class="slide" data-seg="④ 封装">
+    <h2>替你<span class="em">动真数据</span>时 —— 守住这几条</h2>
+    <div class="lead" style="font-size:23px;margin:0 0 16px">让 Codex 动你真实的客户、账目、业务数据，边界先划清——<span class="dim">它自己也会守，你心里也要有数。</span></div>
+    <div class="fill" style="border-color:var(--green);font-size:25px;line-height:1.85;padding:30px 40px">
+      <div><span style="color:var(--green);font-weight:800;margin-right:10px">①</span>只动你<b class="b">授权它看</b>的材料；涉及个人信息，先<b class="b">脱敏</b></div>
+      <div><span style="color:var(--green);font-weight:800;margin-right:10px">②</span>不绕验证码、登录、反爬，<b class="b">守网站规则</b><span class="dim" style="font-size:19px">（上网查 / 抓资料时尤其）</span></div>
+      <div><span style="color:var(--green);font-weight:800;margin-right:10px">③</span>批量发通知、写进业务系统前，<b class="b">你先过一遍</b></div>
+      <div><span style="color:var(--green);font-weight:800;margin-right:10px">④</span>付款、签字、定价这类<b class="b">最终拍板，AI 不碰</b><span class="dim" style="font-size:19px">（像报销，最后批不批你定）</span></div>
+    </div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">安全不是限制效率，是让结果<b>敢落地</b>。</div>
+  </section>
+
+  <!-- ③ 场景卡 + Codex（硬动手） -->
+  <section class="slide" data-seg="④ 封装">
+    <h2 style="margin-bottom:12px">复制这张<span style="color:var(--cyan)">"场景卡"</span>，甩给 Codex<span class="dim" style="font-size:24px"> —— 它来采访你、替你写</span></h2>
+    <div class="fill" style="border-color:var(--cyan);font-size:16px;line-height:1.55;padding:20px 28px">
+你是我的"提问助手"。我不太会写给 AI 的指令，请你帮我一步步把它问出来，最后整理成一条我以后能<b class="b">反复用</b>的完整指令，并帮我<b class="b">存好</b>。<br><br>
+我要 AI 帮我搞定的场景是：<span class="u" style="padding:0 18px">　待你填　</span>（一句话，例如"回复客户的续约咨询"／"把会议录音整理成纪要+待办"）<br><br>
+请你这样做：<br>
+<span class="step-n" style="color:var(--cyan)">①</span> 一次只问我一个问题、用大白话，直到弄清楚：我是谁做什么生意／这场景平时怎么发生／我要的结果长啥样（有满意的例子最好）／有什么要求或红线（语气、长度、不能碰的）<br>
+<span class="step-n" style="color:var(--cyan)">②</span> 问完，整理成一条【完整、能直接用】的指令（开头自带我的背景）<br>
+<span class="step-n" style="color:var(--cyan)">③</span> 把这条指令【<b class="b">存成一个能反复用的"助手"（skill）</b>】，给它一个<b class="b">召唤词</b>，并告诉我下次怎么一句话调用
+    </div>
+    <div class="foot">你只动一句：挑一件你<b style="color:var(--gold2)">每周反复干、又有套路</b>的活填进去（就是前面说的"放心交"那种）。剩下的 Codex 全包。</div>
+    <div class="timer" data-min="9"><div class="t">09:00</div><div class="l">点我开始</div></div>
+  </section>
+
+  <!-- ④ 封装 = 存成"助手"(skill)，召唤词调用 -->
+  <section class="slide" data-seg="④ 封装">
+    <h2>Codex 把它<span class="em">存成一个"助手"</span>——下次一个召唤词就调出来</h2>
+    <div class="cols" style="align-items:center;flex:0 0 auto;margin-top:10px">
+      <div class="card cyan" style="text-align:center"><h3 style="font-size:30px">📄 「xx 助手」</h3><p>把写好的、<b style="color:var(--cyan)">带你背景的指令</b><br>存成一个能反复用的助手，给它起个名</p></div>
+      <div style="font-size:46px;color:var(--gold2)">→</div>
+      <div class="card"><h3 style="font-size:30px">下次要用</h3><p>跟 Codex 说一句<br><b style="color:var(--gold2)">"用 xx 助手"</b><br><span class="dim" style="font-size:19px">（这句就是"召唤词"）</span><br>背景全自动带上，不用重说。</p></div>
+    </div>
+    <div class="foot">这就叫<b style="color:var(--gold2)">封装</b>：把好对话存成一个<b>随时能召唤的"助手"</b>，不是用完就忘。</div>
+  </section>
+
+  <!-- ⑤ 知识库雏形（新钩子 → 第 3 节，强调"雏形"） -->
+  <section class="slide" data-seg="④ 封装">
+    <h2>存着存着，就有了<span class="em">"公司知识库"的雏形</span></h2>
+    <div class="pillrow" style="justify-content:center;margin:14px 0 6px">
+      <span class="pill">📄 续约助手</span><span class="pill">📄 报价单助手</span><span class="pill">📄 周报助手</span><span class="pill">📄 客诉回复助手</span><span class="pill dim">📄 …越攒越多</span>
+    </div>
+    <div class="lead" style="text-align:center;max-width:980px;margin-top:20px">今天你先攒下<b style="color:var(--gold2)">第一个</b>。这些文件一个个攒起来，是公司知识库的<b style="color:var(--gold2)">雏形</b>——离真正的知识库还远，但方向对了。</div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">真正的"公司知识库"要复杂得多——第 3 节，我们朝那个方向把它做大。</div>
+  </section>
+
+  <!-- p31 Sam Parr -->
+  <section class="slide" data-seg="⑤ 案例·收尾">
+    <h2>大洋彼岸做到顶的创业者，<span class="em">用的也是这套</span></h2>
+    <div class="card gold" style="margin-bottom:16px"><div class="tag">Sam Parr ｜ 美国知名创业者 ·《My First Million》播客主理人</div>
+    <p style="font-size:24px;line-height:1.6">他公开讲过：把自己公司的真实资料喂给 ChatGPT，让它当"经营顾问 / 高管教练"给意见——<b style="color:var(--gold2)">关键是不断挑战它、逼它迭代</b>，不照单全收。</p></div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">喂背景、当参谋、还逼它唱反调——方法是通的，你也能用。</div>
+  </section>
+
+  <!-- 为什么要你自己的版本（原"备用质疑"→正面收尾） -->
+  <section class="slide" data-seg="⑤ 案例·收尾">
+    <h2>网上 prompt 一抓一大把——<span class="em">为什么还要你自己的版本？</span></h2>
+    <div style="margin-top:14px">
+      <p style="font-size:26px;line-height:1.7;margin-bottom:18px">· 网上的是<b>别人的</b>生意、别人的客户、别人的口吻——拿来未必合你的身。</p>
+      <p style="font-size:26px;line-height:1.7;margin-bottom:18px">· 你用场景卡让 Codex 问出来的，是<b style="color:var(--gold2)">带着你自己背景</b>的那一版——它才真懂你这摊活。</p>
+      <p style="font-size:26px;line-height:1.7">· 就像 <b>skill</b>：上网抄一个回来，也得<b style="color:var(--gold2)">改成你自己的版本</b>才好用。</p>
+    </div>
+    <div class="foot" style="text-align:center;color:var(--gold2);font-size:24px">别人的 prompt 是模板；你改写过、长在你生意上的，才是你的工具。</div>
+  </section>
+
+</div></div>
+
+<aside id="notes"></aside>
+
+<script>
+const stage=document.getElementById('stage'),slides=[...document.querySelectorAll('.slide')];
+let i=0;const N=slides.length;
+const bar=document.getElementById('bar'),pg=document.getElementById('pg'),seg=document.getElementById('seg'),notes=document.getElementById('notes');
+// 移备注到独立栏
+slides.forEach(s=>{const n=s.querySelector('.notes-data'); if(n){s._note=n.innerHTML; n.remove();}});
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform=`scale(${s})`;}
+function show(n){i=Math.max(0,Math.min(N-1,n));slides.forEach((s,k)=>s.classList.toggle('on',k===i));
+  bar.style.width=((i+1)/N*100)+'%';pg.textContent=`${i+1} / ${N}`;
+  seg.textContent=slides[i].dataset.seg||'';
+  if(notes.classList.contains('on'))notes.innerHTML=slides[i]._note||'<span style="color:#5a6178">（本页无备注）</span>';
+  resetTimers();}
+function resetTimers(){document.querySelectorAll('.timer').forEach(t=>{if(t._iv){clearInterval(t._iv);t._iv=null;}
+  const m=+t.dataset.min;t.querySelector('.t').textContent=String(m).padStart(2,'0')+':00';t.querySelector('.l').textContent='点我开始';});}
+document.querySelectorAll('.timer').forEach(t=>{t.onclick=e=>{e.stopPropagation();
+  if(t._iv){clearInterval(t._iv);t._iv=null;t.querySelector('.l').textContent='已暂停';return;}
+  let s=(+t.dataset.min)*60;const el=t.querySelector('.t'),lb=t.querySelector('.l');lb.textContent='倒计时中';
+  t._iv=setInterval(()=>{s--;el.textContent=String((s/60|0)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+    if(s<=0){clearInterval(t._iv);t._iv=null;el.style.color='var(--red)';lb.textContent='时间到';}},1000);};});
+addEventListener('keydown',e=>{
+  if(['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)){show(i+1);e.preventDefault();}
+  else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key))show(i-1);
+  else if(e.key==='Home')show(0);else if(e.key==='End')show(N-1);
+  else if(e.key.toLowerCase()==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+  else if(e.key.toLowerCase()==='s'){notes.classList.toggle('on');notes.innerHTML=slides[i]._note||'（本页无备注）';}
+});
+stage.addEventListener('click',e=>{if(e.target.closest('.timer'))return;
+  show(i+(e.clientX> innerWidth/2?1:-1));});
+addEventListener('resize',fit);fit();show(0);
+</script>
+</body>
+</html>
